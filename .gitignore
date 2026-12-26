@@ -1,0 +1,10 @@
+.venv/
+external/
+__pycache__/
+*.py[cod]
+*.SC2Replay
+*.log
+replays/
+data/
+dist/
+build/

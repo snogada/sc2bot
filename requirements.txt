@@ -1,0 +1,10 @@
+# Tested environment for ares-sc2 2.36.0 (Python 3.10.8, Windows x64)
+burnysc2==6.5.0
+cython-extensions-sc2==0.4.6
+# Note: map-analyzer 0.2.0 declares numpy>=2.0, while PyPI burnysc2 6.5.0 pins numpy<2.0.
+# Runtime smoke tests pass with numpy==1.26.4 in this venv.
+map-analyzer @ https://github.com/raspersc2/SC2MapAnalysis/archive/6dec29742cfb68c6ad77b1d223be87fa2fa8913c.zip
+numpy==1.26.4
+PyYAML>=6.0.2
+scikit-learn>=1.2.2
+tqdm>=4.64.1
