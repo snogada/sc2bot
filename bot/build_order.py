@@ -26,9 +26,9 @@ if TYPE_CHECKING:
 # Target Bio + Tank army composition (proportions sum to 1.0)
 ARMY_COMPOSITION: dict[UnitTypeId, dict[str, float | int]] = {
     UnitTypeId.MEDIVAC: {"proportion": 0.14, "priority": 0},
-    UnitTypeId.SIEGETANK: {"proportion": 0.16, "priority": 1},
+    UnitTypeId.SIEGETANK: {"proportion": 0.22, "priority": 1},
     UnitTypeId.MARAUDER: {"proportion": 0.22, "priority": 2},
-    UnitTypeId.MARINE: {"proportion": 0.48, "priority": 3},
+    UnitTypeId.MARINE: {"proportion": 0.42, "priority": 3},
 }
 
 BIO_UPGRADES: tuple[UpgradeId, ...] = (
@@ -126,16 +126,18 @@ class TerranBuildOrder:
             self._log_once("opening_done", "RFE 1-1-1 opening complete -> MMM+Tank")
             return False
 
-        # Always keep making SCVs during the opening up to natural saturation.
+        # Always keep making SCVs during the opening up to natural saturation,
+        # but stop queuing on the main CC when Barracks is almost done so 19 OC starts cleanly.
+        rax_list = ai.structures(UnitTypeId.BARRACKS)
+        rax_almost_done = bool(rax_list) and any(r.build_progress >= 0.82 for r in rax_list)
+        has_oc_or_morphing = ai.structures(
+            UnitTypeId.ORBITALCOMMAND
+        ).amount > 0 or any(th.is_transforming for th in ai.townhalls)
+        hold_for_oc = rax_almost_done and not has_oc_or_morphing
+        hold_for_depot = depots == 0 and supply >= 14 and ai.minerals < 100
+
         if ai.supply_workers < 24:
             if ai.can_afford(UnitTypeId.SCV) and ai.townhalls.ready.idle:
-                # Hold one SCV slot briefly if 16 Rax / 19 OC / 20 CC needs minerals.
-                hold_for_oc = (
-                    ai.structures(UnitTypeId.BARRACKS).ready
-                    and ai.structures(UnitTypeId.ORBITALCOMMAND).amount == 0
-                    and ai.minerals < 150
-                )
-                hold_for_depot = depots == 0 and supply >= 14 and ai.minerals < 100
                 if not hold_for_oc and not hold_for_depot:
                     ai.register_behavior(BuildWorkers(to_count=24))
 
@@ -192,8 +194,10 @@ class TerranBuildOrder:
                 if self._try_train_first_reaper(ready_rax):
                     return True
 
-        # 20 Natural Expansion (Fast Expand)
+        # 20 Natural Expansion (Fast Expand — wait briefly if 19 OC is ready to start)
         if townhalls < 2:
+            if hold_for_oc:
+                return True
             if ai.can_afford(UnitTypeId.COMMANDCENTER):
                 self._log_once("nat_cc", "20 Natural Command Center")
                 ai.register_behavior(ExpansionController(to_count=2))
@@ -277,16 +281,49 @@ class TerranBuildOrder:
         target_rax = (
             TARGET_BARRACKS_3BASE if num_th >= 3 else TARGET_BARRACKS_2BASE
         )
-        target_gas = min(6, num_th * 2)
+        # Keep 2-base gas at 3 until 3rd CC starts (or gas runs low) to avoid banking 500+ gas.
+        if num_th >= 3:
+            target_gas = min(6, num_th * 2)
+        else:
+            target_gas = 4 if ai.vespene < 250 else 3
+        target_factories = 2 if (ai.vespene >= 300 or num_th >= 3) else 1
 
         macro = MacroPlan()
         macro.add(AutoSupply(base_location=ai.start_location))
         macro.add(UpgradeCCs(to=UnitTypeId.ORBITALCOMMAND, prioritize=False))
         macro.add(BuildWorkers(to_count=target_workers))
 
-        # Keep gas scaling with base count.
-        if self._count(UnitTypeId.REFINERY) < target_gas and ai.minerals >= 75:
+        under_attack = bool(
+            ai.townhalls
+            and ai.enemy_units.filter(
+                lambda e: not e.is_cloaked
+                and any(e.distance_to(th) <= 22.0 for th in ai.townhalls)
+            )
+        )
+
+        # Keep gas balanced with base count and current bank.
+        if not under_attack and self._count(UnitTypeId.REFINERY) < target_gas and ai.minerals >= 75:
             macro.add(GasBuildingController(to_count=target_gas))
+
+        # Expand to 3rd base proactively once 2-base production is rolling (pause if under attack).
+        if not under_attack and num_th < 3 and ai.supply_used >= 48 and ai.minerals >= 400:
+            self._log_once("third_cc", "3rd Command Center")
+            macro.add(ExpansionController(to_count=3))
+
+        # Add a 2nd Factory (TechLab) when banking gas so surplus gas becomes Siege Tanks.
+        if (
+            not under_attack
+            and self._count(UnitTypeId.FACTORY) < target_factories
+            and ai.can_afford(UnitTypeId.FACTORY)
+        ):
+            self._log_once("fac2", "2nd Factory (gas sink -> Siege Tanks)")
+            macro.add(
+                BuildStructure(
+                    base_location=ai.start_location,
+                    structure_id=UnitTypeId.FACTORY,
+                    to_count=target_factories,
+                )
+            )
 
         # Scale Barracks up to 3 (2-base) -> 5 (3-base).
         if self._count(UnitTypeId.BARRACKS) < target_rax and ai.minerals >= 150:
@@ -298,7 +335,7 @@ class TerranBuildOrder:
                 )
             )
 
-        # Engineering Bay after 3 Barracks for +1/+1 infantry upgrades.
+        # Engineering Bay after 2 Barracks for +1/+1 infantry upgrades.
         if (
             self._count(UnitTypeId.BARRACKS) >= 2
             and self._count(UnitTypeId.ENGINEERINGBAY) == 0
@@ -337,12 +374,6 @@ class TerranBuildOrder:
                 ignored_build_from_tags=reserved_for_addon,
             )
         )
-
-        # Expand to 3rd base once 2-base economy is rolling and minerals bank up.
-        if num_th < 3 and (
-            (ai.supply_used >= 52 and ai.minerals >= 400) or ai.minerals >= 600
-        ):
-            macro.add(ExpansionController(to_count=3))
 
         # Spend excess minerals on extra Barracks if banking heavily.
         if ai.minerals >= 550 and self._count(UnitTypeId.BARRACKS) < 7:

@@ -62,21 +62,22 @@ class TerranCombat:
             self._command_army(army, defend_target, ground_grid, air_grid, defending=True)
             return
 
-        # Priority 2: Attack timing state machine with hysteresis.
+        # Priority 2: Attack timing state machine tuned for Hard+ AI.
         stim_ready: bool = ai.already_pending_upgrade(UpgradeId.STIMPACK) >= 1.0
+        tank_count: int = army.of_type(TANK_TYPES).amount
         if not self.attacking:
             if (
-                (stim_ready and army_supply >= 16)
-                or army_supply >= 28
-                or (ai.time >= 330.0 and army_supply >= 12)
+                (stim_ready and army_supply >= 20 and tank_count >= 1)
+                or army_supply >= 36
+                or (ai.time >= 420.0 and army_supply >= 20)
             ):
                 self.attacking = True
                 print(
                     f"[ATTACK {ai.time_formatted}] Push started! "
-                    f"army_supply={army_supply:.0f} stim={stim_ready}",
+                    f"army_supply={army_supply:.0f} tanks={tank_count} stim={stim_ready}",
                     flush=True,
                 )
-        elif army_supply < 8:
+        elif army_supply < 10:
             self.attacking = False
             print(
                 f"[RALLY {ai.time_formatted}] Regrouping (army_supply={army_supply:.0f})",
@@ -159,7 +160,7 @@ class TerranCombat:
         ]
         for reaper in reapers:
             maneuver = CombatManeuver()
-            if reaper.health_percentage < 0.45:
+            if reaper.health_percentage < 0.55:
                 maneuver.add(KeepUnitSafe(unit=reaper, grid=ground_grid))
                 ai.register_behavior(maneuver)
                 continue
@@ -215,10 +216,10 @@ class TerranCombat:
                 closest = cy_closest_to(unit.position, nearby)
                 maneuver = CombatManeuver()
                 # Kite back if hurt or fighting close-range melee units.
-                if unit.health_percentage < 0.65 or (
+                if unit.health_percentage < 0.60 or (
                     not closest.is_flying
                     and cy_distance_to_squared(unit.position, closest.position)
-                    <= 3.5**2
+                    <= 4.0**2
                 ):
                     maneuver.add(
                         StutterUnitBack(
