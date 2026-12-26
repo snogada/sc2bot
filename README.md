@@ -1,6 +1,17 @@
 # Terran SC2 Bot (`ares-sc2`)
 
-`C:\work\sc2-bot-home` 기준 `ares-sc2 2.36.0` 기반 Terran 기본 봇 프로젝트입니다.
+`C:\work\sc2-bot-home` 기준 `ares-sc2 2.36.0` 기반 Terran 봇 프로젝트입니다.
+
+## 현재 전략: 리퍼 패스트 확장(1-1-1) → MMM+Tank
+
+- **오프닝 (`bot/build_order.py`)**
+  - `14` 서플라이 디포 → `16` 병영 → `16` 정제소 → `19` 궤도사령부 + 리퍼 → `20` 앞마당 사령부 → `21` 서플라이 디포 → 반응로 → `24` 군수공장 + 가스2 → 우주공항
+  - 중반 확장: 병영 `3→5`개(반응로/기술실 배분), 군수공장 기술실(공성 전차), 우주공항 반응로(의료선), 공학연구소(+1/+1 → 무기고 +2/+2), 제3 확장, 자동 지게로봇, 서플라이 디포 자동 개폐
+- **전투/공격 로직 (`bot/combat.py`)**
+  - **리퍼 초반 정찰/견제**: `ReaperGrenade` + `StutterUnitBack` + 저체력 후퇴
+  - **방어 우선**: 본진/멀티 반경 24 이내 적 진입 시 즉시 방어
+  - **공격 타이밍**: 자극제 완료 후 병력 인구수 `>= 16`, 또는 병력 인구수 `>= 28`, 또는 5분 30초 이후 병력 인구수 `>= 12` 시 공격 전환 (`< 8` 시 재집결)
+  - **병종별 마이크로**: 해병/불곰 자동 자극제 및 카이팅, 공성 전차 `SiegeTankDecision`(지상 적 필터링), 의료선 `MedivacHeal` + 본대 추종
 
 ## 환경 복구 내역
 
@@ -11,25 +22,16 @@
   - `map-analyzer==0.2.0` (`raspersc2/SC2MapAnalysis@6dec297`) 설치
   - `tqdm`, `scikit-learn` 설치
   - `.venv\Lib\site-packages\ares_sc2.pth`에 `external\ares-sc2` 루트 경로 추가 (`sc2_helper` 임포트 지원)
-- 기존 `external\SC2MapAnalysis` (`eladyaniv01/SC2MapAnalysis`)는 `ares-sc2 2.36.0`이 요구하는 `map_analyzer` 패키지와 다르므로 사용하지 않으며, 설치된 `map-analyzer 0.2.0` wheel이 우선 로드됩니다.
-
-> 참고: `pip check`에서 `map-analyzer 0.2.0 has requirement numpy<3.0.0,>=2.0.0, but you have numpy 1.26.4.` 경고가 표시될 수 있습니다(PyPI `burnysc2 6.5.0`이 `numpy<2.0.0`을 요구하기 때문). `ext_astar`, `cy_distance_to`, `CombatSimulator` 런타임 동작은 확인되었습니다.
 
 ## 실행 방법
 
-```powershell
-# 기본 실행 (Simple64, Terran vs Random Easy, fastest)
+```cmd
+:: 기본 실행 (Simple64, Terran vs Random Easy, fastest)
 C:\work\sc2-bot-home\.venv\Scripts\python.exe C:\work\sc2-bot-home\run.py
 
-# 맵/난이도/실시간 옵션 지정
-C:\work\sc2-bot-home\.venv\Scripts\python.exe C:\work\sc2-bot-home\run.py `
-  --map C:\sc2project\map\Simple64.SC2Map `
-  --enemy-race Zerg `
-  --difficulty Medium `
-  --realtime
+:: 실시간 + 난이도/종족 지정
+C:\work\sc2-bot-home\.venv\Scripts\python.exe C:\work\sc2-bot-home\run.py --enemy-race Zerg --difficulty Medium --realtime
 ```
-
-> `C:\Program Files (x86)\StarCraft II\Maps` 폴더가 없는 환경에서도 `C:\sc2project\map\Simple64.SC2Map` 경로를 자동으로 찾아 실행합니다.
 
 ## 제출 패키징 제외 기준
 
@@ -41,7 +43,7 @@ C:\work\sc2-bot-home\.venv\Scripts\python.exe C:\work\sc2-bot-home\run.py `
 
 제출 포함 대상:
 
-- `bot/` (`__init__.py`, `main.py`)
+- `bot/` (`__init__.py`, `main.py`, `build_order.py`, `combat.py`)
 - `config.yml`
 - `run.py`
 - `requirements.txt`
