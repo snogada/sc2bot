@@ -20,14 +20,55 @@ from bot.zerg_build_order import ZergBuildOrder
 from bot.zerg_combat import ZergCombat
 
 
-class _UnknownAbility:
-    """Fallback for SC2 patch ability IDs absent from burnysc2 6.5.0 game_data."""
+# Extra ability IDs observed from SC2 RequestData absent from burnysc2 6.5.0 AbilityId.
+# Tuple format: (link_name, button_name, friendly_name, remaps_to_ability_id)
+_EXTRA_ABILITIES: dict[int, tuple[str, str, str, int]] = {
+    4113: ("ShieldBatteryRechargeEx5", "ShieldBatteryRecharge", "Effect ShieldBatteryRecharge", 0),
+    4114: ("ShieldBatteryRechargeEx5", "Stop", "ShieldBatteryRechargeEx5_1", 3659),
+    4115: ("MorphBuildingGatewayWarpGateFree", "UpgradeToWarpGate", "Morph UpgradeToWarpGate", 0),
+    4116: ("MorphBuildingGatewayWarpGateFree", "Cancel", "Morph Cancel", 3659),
+    4117: ("MorphBuildingGatewayWarpGateFree", "", "MorphBuildingGatewayWarpGateFree_2", 0),
+    4121: ("ObserverMorphtoObserverSiege", "", "ObserverMorphtoObserverSiege_2", 0),
+    4122: ("OverseerMorphtoOverseerSiegeMode", "", "OverseerMorphtoOverseerSiegeMode_2", 0),
+    4123: ("OverseerSiegeModeMorphtoOverseer", "", "OverseerSiegeModeMorphtoOverseer_2", 0),
+    4124: ("MorphToBaneling", "Baneling", "Morph Baneling", 0),
+    4125: ("MorphToBaneling", "Cancel", "Morph Cancel", 3659),
+    4126: ("MorphToBaneling", "", "MorphToBaneling_2", 0),
+    4127: ("MothershipCloak", "OracleCloakField", "Effect OracleCloakField", 0),
+    4128: ("MothershipCloak", "", "MothershipCloak_1", 3659),
+    4129: ("EnergyRecharge", "EnergyRecharge", "Effect EnergyRecharge", 0),
+    4130: ("EnergyRecharge", "", "EnergyRecharge_1", 3659),
+    4131: ("SalvageEffect", "Salvage", "Effect Salvage", 0),
+    4132: ("SalvageEffect", "", "SalvageEffect_1", 3659),
+    4133: ("SalvageSensorTowerRefund", "Salvage", "Effect Salvage", 0),
+    4134: ("SalvageSensorTowerRefund", "", "SalvageSensorTowerRefund_1", 3659),
+    4135: ("WorkerStopIdleAbilityVespene", "Gather", "Effect Gather", 0),
+    4136: ("WorkerStopIdleAbilityVespene", "", "WorkerStopIdleAbilityVespene_1", 3659),
+}
+
+
+class _ExtraAbility:
+    """Fallback AbilityData for SC2 patch ability IDs absent from burnysc2 6.5.0."""
 
     def __init__(self, raw_id: int) -> None:
         self.raw_id = raw_id
+        info = _EXTRA_ABILITIES.get(raw_id)
+        if info is not None:
+            self._link_name, self._button_name, self._friendly_name, self._remap = info
+        else:
+            fallback = f"UnknownAbility_{raw_id}"
+            self._link_name = fallback
+            self._button_name = fallback
+            self._friendly_name = fallback
+            self._remap = 0
 
     @property
     def id(self) -> AbilityId:
+        if self._remap:
+            try:
+                return AbilityId(self._remap)
+            except ValueError:
+                pass
         return AbilityId.NULL_NULL
 
     @property
@@ -36,22 +77,22 @@ class _UnknownAbility:
 
     @property
     def link_name(self) -> str:
-        return f"UnknownAbility_{self.raw_id}"
+        return self._link_name
 
     @property
     def button_name(self) -> str:
-        return self.link_name
+        return self._button_name
 
     @property
     def friendly_name(self) -> str:
-        return self.link_name
+        return self._friendly_name
 
     @property
     def is_free_morph(self) -> bool:
         return False
 
     def __repr__(self) -> str:
-        return f"AbilityData(name={self.link_name})"
+        return f"AbilityData(name={self._button_name or self._link_name})"
 
 
 _ORIG_ORDER_FROM_PROTO = UnitOrder.from_proto
@@ -68,7 +109,7 @@ def _safe_order_from_proto(cls: Any, proto: Any, bot_object: BotAI) -> UnitOrder
     elif proto.HasField("target_unit_tag"):
         target = proto.target_unit_tag
     return cls(
-        ability=_UnknownAbility(proto.ability_id),
+        ability=_ExtraAbility(proto.ability_id),
         target=target,
         progress=proto.progress,
     )
