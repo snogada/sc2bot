@@ -1,53 +1,47 @@
-"""Terran AresBot running Reaper Fast Expand (1-1-1) -> MMM+Tank."""
+"""Pure burnysc2 (MIT) Terran bot running Reaper Fast Expand (1-1-1) -> MMM+Tank."""
 
-from typing import Optional
+from __future__ import annotations
 
-from ares import AresBot
-from ares.behaviors.macro import Mining
-from ares.consts import ID, TARGET
-from cython_extensions import cy_distance_to_squared
-from sc2.ids.unit_typeid import UnitTypeId
+from pathlib import Path
+from typing import Any, Optional
 
-from bot.ares_patches import apply_ares_patches
+import yaml
+from sc2.bot_ai import BotAI
+
 from bot.build_order import TerranBuildOrder
 from bot.combat import TerranCombat
 
-apply_ares_patches()
+DEFAULT_CONFIG: dict[str, Any] = {
+    "GameStep": 2,
+}
 
 
-class TerranBot(AresBot):
-    """Terran bot using the classic Reaper Fast Expand into MMM+Tank."""
+def _load_config() -> dict[str, Any]:
+    config = dict(DEFAULT_CONFIG)
+    cfg_path = Path("config.yml")
+    if cfg_path.is_file():
+        loaded = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
+        if isinstance(loaded, dict):
+            config.update(loaded)
+    return config
 
-    def __init__(self, game_step_override: Optional[int] = None) -> None:
-        super().__init__(game_step_override=game_step_override)
+
+class TerranBot(BotAI):
+    """Terran bot using the classic Reaper Fast Expand into MMM+Tank (pure burnysc2)."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.config: dict[str, Any] = _load_config()
         self.build_order: Optional[TerranBuildOrder] = None
         self.combat: Optional[TerranCombat] = None
 
-    def not_started_but_in_building_tracker(self, structure_type: UnitTypeId) -> int:
-        """Safe override guarding against None targets in ares-sc2's building tracker."""
-        num_in_tracker: int = 0
-        building_tracker: dict = self.mediator.get_building_tracker_dict
-        for info in building_tracker.values():
-            if info.get(ID) != structure_type:
-                continue
-            target = info.get(TARGET)
-            if target is None:
-                continue
-            if not self.structures.filter(
-                lambda s: cy_distance_to_squared(s.position, target.position) < 1.0
-            ):
-                num_in_tracker += 1
-        return num_in_tracker
-
     async def on_start(self) -> None:
-        await super().on_start()
+        self.client.game_step = int(self.config.get("GameStep", 2))
         self.build_order = TerranBuildOrder(self)
         self.combat = TerranCombat(self)
 
     async def on_step(self, iteration: int) -> None:
-        await super().on_step(iteration)
-
-        self.register_behavior(Mining())
+        await self.distribute_workers()
         if self.build_order is not None:
             await self.build_order.execute()
         if self.combat is not None:

@@ -1,11 +1,1 @@
-UseData: False
-Debug: False
 GameStep: 2
-DebugGameStep: 2
-
-DebugOptions:
-  ChatDebug: False
-  DebugSpawn: False
-  ShowPathingCost: False
-  ShowBuildingFormation: False
-  ResourceDebug: False
