@@ -8,6 +8,9 @@ from typing import Any, Optional, Union
 import yaml
 from sc2.bot_ai import BotAI
 from sc2.data import Race
+from sc2.ids.ability_id import AbilityId
+from sc2.position import Point2
+from sc2.unit import UnitOrder
 
 from bot.build_order import TerranBuildOrder
 from bot.combat import TerranCombat
@@ -15,6 +18,63 @@ from bot.protoss_build_order import ProtossBuildOrder
 from bot.protoss_combat import ProtossCombat
 from bot.zerg_build_order import ZergBuildOrder
 from bot.zerg_combat import ZergCombat
+
+
+class _UnknownAbility:
+    """Fallback for SC2 patch ability IDs absent from burnysc2 6.5.0 game_data."""
+
+    def __init__(self, raw_id: int) -> None:
+        self.raw_id = raw_id
+
+    @property
+    def id(self) -> AbilityId:
+        return AbilityId.NULL_NULL
+
+    @property
+    def exact_id(self) -> AbilityId:
+        return AbilityId.NULL_NULL
+
+    @property
+    def link_name(self) -> str:
+        return f"UnknownAbility_{self.raw_id}"
+
+    @property
+    def button_name(self) -> str:
+        return self.link_name
+
+    @property
+    def friendly_name(self) -> str:
+        return self.link_name
+
+    @property
+    def is_free_morph(self) -> bool:
+        return False
+
+    def __repr__(self) -> str:
+        return f"AbilityData(name={self.link_name})"
+
+
+_ORIG_ORDER_FROM_PROTO = UnitOrder.from_proto
+
+
+@classmethod  # type: ignore[misc]
+def _safe_order_from_proto(cls: Any, proto: Any, bot_object: BotAI) -> UnitOrder:
+    ability = bot_object.game_data.abilities.get(proto.ability_id)
+    if ability is not None:
+        return _ORIG_ORDER_FROM_PROTO.__func__(cls, proto, bot_object)
+    target: Optional[Union[int, Point2]] = proto.target_unit_tag
+    if proto.HasField("target_world_space_pos"):
+        target = Point2.from_proto(proto.target_world_space_pos)
+    elif proto.HasField("target_unit_tag"):
+        target = proto.target_unit_tag
+    return cls(
+        ability=_UnknownAbility(proto.ability_id),
+        target=target,
+        progress=proto.progress,
+    )
+
+
+UnitOrder.from_proto = _safe_order_from_proto  # type: ignore[method-assign]
 
 BuildOrderT = Union[TerranBuildOrder, ZergBuildOrder, ProtossBuildOrder]
 CombatT = Union[TerranCombat, ZergCombat, ProtossCombat]
